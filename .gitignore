@@ -1,0 +1,8 @@
+# 本地预览截图与临时文件
+.preview/
+*.tmp
+
+# 系统 / 编辑器杂物
+Thumbs.db
+desktop.ini
+.DS_Store

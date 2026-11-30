@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>logic tests</title>
+<style>
+  body { font: 13px/1.55 ui-monospace, Menlo, Consolas, monospace; padding: 16px; background: #fff; color: #111; }
+  pre { white-space: pre-wrap; margin: 0; }
+  .fail { color: #b00020; }
+</style>
+</head>
+<body>
+<pre id="out">running…</pre>
+<script src="js/logic.js"></script>
+<script>
+(function () {
+  const L = PB.logic;
+  const lines = [];
+  let pass = 0, fail = 0;
+
+  function ok(name, cond, extra) {
+    if (cond) { pass++; lines.push('PASS  ' + name); }
+    else { fail++; lines.push('FAIL  ' + name + (extra ? '  :: ' + extra : '')); }
+  }
+
+  function pairsOf(matches) {
+    const set = new Set();
+    matches.forEach(m => {
+      const a = m.teamA.slice().sort().join('+');
+      const b = m.teamB.slice().sort().join('+');
+      set.add([a, b].sort().join('|'));
+    });
+    return set;
+  }
+
+  /* 1. 循环赛轮转 */
+  const r4 = L.roundRobinRounds(4);
+  ok('roundRobinRounds(4) 轮数=3', r4.length === 3, JSON.stringify(r4));
+  ok('roundRobinRounds(4) 每轮 2 场', r4.every(r => r.length === 2));
+  const all4 = new Set();
+  r4.forEach(r => r.forEach(p => all4.add(p.slice().sort().join('+'))));
+  ok('roundRobinRounds(4) 共 6 组唯一配对', all4.size === 6, [...all4].join(','));
+
+  const r5 = L.roundRobinRounds(5);
+  const all5 = new Set();
+  r5.forEach(r => r.forEach(p => all5.add(p.slice().sort().join('+'))));
+  ok('roundRobinRounds(5) 共 10 组唯一配对', all5.size === 10, all5.size + ' 组');
+  ok('roundRobinRounds(5) 轮数=5', r5.length === 5);
+
+  /* 2. 强带弱配对 */
+  const ps = [
+    { id: 'a', name: 'A', level: 4.0 }, { id: 'b', name: 'B', level: 3.5 },
+    { id: 'c', name: 'C', level: 3.5 }, { id: 'd', name: 'D', level: 3.0 },
+    { id: 'e', name: 'E', level: 3.0 }, { id: 'f', name: 'F', level: 2.5 }
+  ];
+  const teams = L.pairTeams(ps);
+  ok('pairTeams 生成 3 队', teams && teams.length === 3);
+  const sums = teams.map(t => t[0].level + t[1].level);
+  ok('pairTeams 各队总水平相同', new Set(sums).size === 1, sums.join(','));
+  ok('pairTeams 奇数人返回 null', L.pairTeams(ps.slice(0, 5)) === null);
+
+  /* 3. 编排 */
+  const eight = ['p1','p2','p3','p4','p5','p6','p7','p8'].map((id, i) => ({ id, name: id, level: 3.5 - i * 0.1 }));
+  const g8 = L.generateMatches(eight, 'doubles');
+  ok('双打 8 人编排成功', g8.ok === true);
+  ok('双打 8 人 = 4 队 6 场', g8.ok && g8.matches.length === 6, g8.ok && g8.matches.length);
+  ok('双打 8 人配对无重复', g8.ok && pairsOf(g8.matches).size === 6);
+  const gamesPerTeam = {};
+  (g8.matches || []).forEach(m => {
+    const a = m.teamA.join('+'), b = m.teamB.join('+');
+    gamesPerTeam[a] = (gamesPerTeam[a] || 0) + 1;
+    gamesPerTeam[b] = (gamesPerTeam[b] || 0) + 1;
+  });
+  ok('双打 8 人 每队打 3 场', Object.values(gamesPerTeam).every(n => n === 3), JSON.stringify(gamesPerTeam));
+
+  const g7 = L.generateMatches(eight.slice(0, 7), 'doubles');
+  ok('双打 7 人（奇数）报错', g7.ok === false && /偶数/.test(g7.error), g7.error);
+
+  const five = eight.slice(0, 5);
+  const gs = L.generateMatches(five, 'singles');
+  ok('单打 5 人 = 10 场', gs.ok && gs.matches.length === 10, gs.ok && gs.matches.length);
+  ok('单打 5 人每轮 2 场（1 人轮空）', gs.ok && gs.matches.filter(m => m.round === 1).length === 2);
+
+  /* 4. 胜负判定 */
+  ok('11:9 获胜', L.isWin(11, 9, 11, 2) === true);
+  ok('11:10 未获胜', L.isWin(11, 10, 11, 2) === false);
+  ok('12:10 获胜', L.isWin(12, 10, 11, 2) === true);
+  ok('不足目标分不算', L.isWin(10, 0, 11, 2) === false);
+
+  /* 5. 发球得分制 */
+  const cfg = { mode: 'sideout', target: 11, winBy: 2 };
+  let st = L.createScoreState(cfg, 'A');
+  st = L.applyRally(st, 'A', cfg);
+  ok('发球方赢球得 1 分', st.a === 1 && st.b === 0 && st.server === 'A', JSON.stringify(st));
+  st = L.applyRally(st, 'B', cfg);
+  ok('接发方赢球只换发球', st.a === 1 && st.b === 0 && st.server === 'B', JSON.stringify(st));
+  st = L.applyRally(st, 'B', cfg);
+  ok('换发后赢球得分', st.a === 1 && st.b === 1 && st.server === 'B', JSON.stringify(st));
+  st = L.undoRally(st);
+  ok('撤销回到 1:0 且 B 发球', st.a === 1 && st.b === 0 && st.server === 'B', JSON.stringify(st));
+  st = L.undoRally(st);
+  st = L.undoRally(st);
+  ok('撤销到开局', st.a === 0 && st.b === 0 && st.server === 'A' && st.history.length === 0);
+
+  /* 6. 每球得分制 */
+  const cfg2 = { mode: 'rally', target: 11, winBy: 2 };
+  let s2 = L.createScoreState(cfg2, 'A');
+  s2 = L.applyRally(s2, 'B', cfg2);
+  ok('每球得分：B 赢球直接得分', s2.a === 0 && s2.b === 1, JSON.stringify(s2));
+
+  /* 7. 到达目标分自动判定胜者 */
+  let s3 = L.createScoreState({ mode: 'rally', target: 11, winBy: 2 }, 'A');
+  for (let i = 0; i < 11; i++) s3 = L.applyRally(s3, 'A', { mode: 'rally', target: 11, winBy: 2 });
+  ok('11:0 自动判定 A 胜', s3.winner === 'A', JSON.stringify(s3));
+  let s4 = L.createScoreState({ mode: 'rally', target: 11, winBy: 2 }, 'A');
+  for (let i = 0; i < 10; i++) {
+    s4 = L.applyRally(s4, 'A', { mode: 'rally', target: 11, winBy: 2 });
+    s4 = L.applyRally(s4, 'B', { mode: 'rally', target: 11, winBy: 2 });
+  }
+  ok('10:10 尚未结束', s4.winner === null, JSON.stringify(s4));
+  s4 = L.applyRally(s4, 'A', { mode: 'rally', target: 11, winBy: 2 });
+  ok('11:10 仍未结束（需领先 2 分）', s4.winner === null, JSON.stringify(s4));
+  s4 = L.applyRally(s4, 'A', { mode: 'rally', target: 11, winBy: 2 });
+  ok('12:10 判定 A 胜', s4.winner === 'A', JSON.stringify(s4));
+
+  /* 8. 统计 */
+  const ev = {
+    players: ['p1', 'p2', 'p3', 'p4'],
+    matches: [
+      { teamA: ['p1', 'p2'], teamB: ['p3', 'p4'], scoreA: 11, scoreB: 5, done: true },
+      { teamA: ['p1', 'p3'], teamB: ['p2', 'p4'], scoreA: 9, scoreB: 11, done: true },
+      { teamA: ['p1', 'p4'], teamB: ['p2', 'p3'], scoreA: 0, scoreB: 0, done: false }
+    ]
+  };
+  const table = L.eventStandings(ev);
+  const byPid = {};
+  table.forEach(r => { byPid[r.pid] = r; });
+  ok('统计：p1 两场 1 胜 1 负', byPid.p1.w === 1 && byPid.p1.l === 1, JSON.stringify(byPid.p1));
+  ok('统计：p2 两场 2 胜', byPid.p2.w === 2 && byPid.p2.l === 0, JSON.stringify(byPid.p2));
+  ok('统计：p1 得分 20 失分 16', byPid.p1.pf === 20 && byPid.p1.pa === 16, JSON.stringify(byPid.p1));
+  ok('统计：未开始的比赛不计入', byPid.p4.w + byPid.p4.l === 2, JSON.stringify(byPid.p4));
+
+  const global = L.globalStats([ev, ev]);
+  const g1 = global.find(r => r.pid === 'p1');
+  ok('跨活动统计累加', g1 && g1.w === 2 && g1.l === 2, JSON.stringify(g1));
+
+  /* 9. 日期 */
+  ok('parseDate 正确解析', L.parseDate('2026-12-05').getDate() === 5);
+  ok('parseDate 拒绝乱码', L.parseDate('abc') === null);
+  ok('todayISO 格式', /^\d{4}-\d{2}-\d{2}$/.test(L.todayISO()), L.todayISO());
+
+  const summary = '\n' + pass + ' passed, ' + fail + ' failed';
+  document.getElementById('out').textContent = lines.join('\n') + summary;
+})();
+</script>
+</body>
+</html>

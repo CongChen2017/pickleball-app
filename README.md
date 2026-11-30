@@ -2,6 +2,12 @@
 
 约人打球、自动编排对阵、边打边记分、赛后看战绩。做成 iPhone 网页 App（PWA）：用 Safari 打开后「添加到主屏幕」，就和原生 App 一样全屏启动，不需要 Apple 开发者账号，也不需要 Mac。
 
+## 线上地址
+
+- **站点**：<https://congchen2017.github.io/pickleball-app/>
+- **仓库**：<https://github.com/CongChen2017/pickleball-app>（`master`，GitHub Pages）
+- **iPhone 安装**：Safari 打开站点 →「分享」→「添加到主屏幕」。
+
 ## 现在能做什么
 
 - **活动**：新建约球（日期、时间、场地、单打/双打、计分规则），一键分享邀请文案给球友。
